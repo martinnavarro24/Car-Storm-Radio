@@ -38,12 +38,7 @@ public class CarStormRadio : MonoBehaviour
 
     [Header("Audio Settings")]
     public AudioClip rainClip;
-
-    [Range(0f, 1f)]
     public float rainVolume = 0.45f;
-
-    [Header("Collision Testing")]
-    public bool showHitboxes = false;
 
     const float destination = 9000f;
     const float sectionLength = 3000f;
@@ -149,18 +144,6 @@ public class CarStormRadio : MonoBehaviour
         0, 1, 2, 2, 2, 1, 1, 1
     };
 
-    ObstacleType[] radioObstacleTypes =
-    {
-        ObstacleType.Log,
-        ObstacleType.AbandonedCar,
-        ObstacleType.Cone,
-        ObstacleType.AbandonedCar,
-        ObstacleType.Log,
-        ObstacleType.AbandonedCar,
-        ObstacleType.Log,
-        ObstacleType.Cone
-    };
-
     // INITIAL SETUP
 
     void Awake()
@@ -182,11 +165,9 @@ public class CarStormRadio : MonoBehaviour
         effectsSource = CreateAudio(false);
 
         rainSource.clip = rainClip != null
-            ? rainClip
-            : GenerateSound("Rain", 8f);
+            ? rainClip : GenerateSound("Rain", 8f);
 
         engineSource.clip = GenerateSound("Engine", 2f);
-
         thunderSound = GenerateSound("Thunder", 3f);
         radioSound = GenerateSound("Radio", 0.7f);
         crashSound = GenerateSound("Crash", 0.4f);
@@ -251,8 +232,7 @@ public class CarStormRadio : MonoBehaviour
             return;
         }
 
-        damageTimer = Mathf.Max(
-            0f, damageTimer - dt);
+        damageTimer = Mathf.Max(0, damageTimer - dt);
 
         float previousX = carX;
         float previousDistance = distance;
@@ -283,26 +263,16 @@ public class CarStormRadio : MonoBehaviour
             return;
         }
 
-        // LEVEL COMPLETION
+        // CHECKPOINTS
 
         if (distance >= (section + 1) * sectionLength)
         {
             distance = (section + 1) * sectionLength;
-
             speed = 0;
 
-            if (section == 2)
-            {
-                carX = 480f;
-                lightningFlash = 0f;
-                damageTimer = 0f;
-
-                state = State.Victory;
-            }
-            else
-            {
-                state = State.Checkpoint;
-            }
+            state = section == 2
+                ? State.Victory
+                : State.Checkpoint;
 
             return;
         }
@@ -313,6 +283,7 @@ public class CarStormRadio : MonoBehaviour
             distance >= nextRadio * radioInterval)
         {
             distance = nextRadio * radioInterval;
+
             OpenRadio();
         }
     }
@@ -332,14 +303,15 @@ public class CarStormRadio : MonoBehaviour
         else if (forward)
         {
             speed = Mathf.MoveTowards(
-                speed, maximumSpeed,
-                acceleration * dt);
+                speed, maximumSpeed, acceleration * dt);
         }
         else
         {
             speed = Mathf.MoveTowards(
                 speed, 0, 0.7f * dt);
         }
+
+        // Prevent steering while completely stopped.
 
         if (speed <= 0.01f)
             return;
@@ -355,25 +327,10 @@ public class CarStormRadio : MonoBehaviour
         carX += direction * steering * 65f * dt;
 
         float limit = Mathf.Clamp(
-            roadLimit * 75f, 0f, 175f);
+            roadLimit * 75f, 0, 175f);
 
         carX = Mathf.Clamp(
             carX, 480f - limit, 480f + limit);
-
-        // Slow down when approaching the shelter.
-
-        if (section == 2 && distance >= 8950f)
-        {
-            speed = Mathf.Min(speed, 3f);
-        }
-
-        // Guide the vehicle into the shelter driveway.
-
-        if (section == 2 && distance >= 8980f)
-        {
-            carX = Mathf.MoveTowards(
-                carX, 480f, 300f * dt);
-        }
     }
 
     // LEVEL MANAGEMENT
@@ -384,13 +341,12 @@ public class CarStormRadio : MonoBehaviour
 
         distance = section * sectionLength;
 
-        health = 100f;
-        speed = 0f;
-        carX = 480f;
+        health = 100;
+        speed = 0;
+        carX = 480;
 
-        damageTimer = 0f;
-        lightningFlash = 0f;
-
+        damageTimer = 0;
+        lightningFlash = 0;
         lightningTimer = Random.Range(5f, 12f);
 
         obstacles.Clear();
@@ -400,9 +356,7 @@ public class CarStormRadio : MonoBehaviour
 
         state = State.Driving;
 
-        nextRadio = section == 0
-            ? 1
-            : section * 3;
+        nextRadio = section == 0 ? 1 : section * 3;
 
         if (section > 0)
             OpenRadio();
@@ -419,7 +373,6 @@ public class CarStormRadio : MonoBehaviour
         health = 100;
         carX = 480;
         nextRadio = 1;
-
         damageTimer = 0;
         lightningFlash = 0;
 
@@ -442,7 +395,7 @@ public class CarStormRadio : MonoBehaviour
         }
     }
 
-    // STATIONARY OBSTACLES
+    // STATIONARY OBSTACLE SYSTEM
 
     float LanePosition(int lane)
     {
@@ -463,127 +416,55 @@ public class CarStormRadio : MonoBehaviour
         });
     }
 
-    void AddConeGroup(int lane, float position)
-    {
-        float center = LanePosition(lane);
-
-        for (int i = -1; i <= 1; i++)
-        {
-            obstacles.Add(new Obstacle
-            {
-                x = center + i * 32f,
-                position = position,
-                type = ObstacleType.Cone,
-                damaged = false
-            });
-        }
-    }
-
-    void AddRandomObstacle(int lane, float position)
-    {
-        ObstacleType type =
-            (ObstacleType)Random.Range(0, 3);
-
-        if (type == ObstacleType.Cone)
-        {
-            AddConeGroup(lane, position);
-        }
-        else
-        {
-            AddObstacle(lane, position, type);
-        }
-    }
-
-    // LEVEL DIFFICULTY
-
     void GenerateLevelObstacles()
     {
         float start = section * sectionLength;
         float end = start + sectionLength;
 
-        // Clear the final approach to the shelter.
+        float spacing = 160f - section * 25f;
 
-        if (section == 2)
-        {
-            end -= 150f;
-        }
-
-        float spacing;
-
-        if (section == 0)
-            spacing = 65f;
-        else if (section == 1)
-            spacing = 45f;
-        else
-            spacing = 40f;
-
-        int safeLane = 1;
-
-        for (float position = start + 100f;
-             position < end - 40f;
+        for (float position = start + 120f;
+             position < end - 70f;
              position += spacing)
         {
+            // Leave space around radio transmissions.
+
             float remainder = position % 1000f;
 
             if (remainder < 100f ||
-                remainder > 950f)
+                remainder > 900f)
             {
                 continue;
             }
 
-            int minimumLane =
-                Mathf.Max(0, safeLane - 1);
+            int safeLane = Random.Range(0, 3);
 
-            int maximumLane =
-                Mathf.Min(2, safeLane + 1);
+            int blockedLane =
+                (safeLane + Random.Range(1, 3)) % 3;
 
-            safeLane = Random.Range(
-                minimumLane, maximumLane + 1);
+            ObstacleType type =
+                (ObstacleType)Random.Range(0, 3);
 
-            int firstLane = (safeLane + 1) % 3;
-            int secondLane = (safeLane + 2) % 3;
+            AddObstacle(blockedLane, position, type);
 
-            AddRandomObstacle(firstLane, position);
+            // Later levels have more obstacles.
+            // At least one lane always remains open.
 
-            // LEVEL 1
-
-            if (section == 0 &&
-                Random.value < 0.65f)
+            if (section > 0 &&
+                Random.value < 0.35f + section * 0.15f)
             {
-                AddRandomObstacle(
-                    secondLane, position);
-            }
+                int secondLane =
+                    3 - safeLane - blockedLane;
 
-            // LEVEL 2
-
-            if (section == 1)
-            {
-                AddRandomObstacle(
-                    secondLane, position);
-            }
-
-            // LEVEL 3 - REDUCED DIFFICULTY
-
-            if (section == 2)
-            {
-                if (Random.value < 0.85f)
-                {
-                    AddRandomObstacle(
-                        secondLane, position);
-                }
-
-                if (Random.value < 0.25f)
-                {
-                    AddObstacle(
-                        firstLane,
-                        position + 8f,
-                        ObstacleType.Cone);
-                }
+                AddObstacle(
+                    secondLane,
+                    position,
+                    (ObstacleType)Random.Range(0, 3));
             }
         }
     }
 
-    // FIXED WORLD POSITIONS
+    // WORLD POSITION TO SCREEN POSITION
 
     float ObstacleScreenY(
         Obstacle obstacle,
@@ -633,6 +514,9 @@ public class CarStormRadio : MonoBehaviour
 
         Vector2 half = ObstacleHalfSize(obstacle);
 
+        // The hitbox is inside the visible vehicle body.
+        // Headlights and shadows do not cause collisions.
+
         return RectangleOverlap(
             playerX, 470f,
             23f, 45f,
@@ -652,14 +536,15 @@ public class CarStormRadio : MonoBehaviour
             * pixelsPerMeter;
 
         float travel = Mathf.Max(
-            horizontalMovement,
-            verticalMovement);
+            horizontalMovement, verticalMovement);
 
         int steps = Mathf.Max(
             1, Mathf.CeilToInt(travel / 3f));
 
         foreach (Obstacle obstacle in obstacles)
         {
+            // Every obstacle can only damage the car once.
+
             if (obstacle.damaged)
                 continue;
 
@@ -682,9 +567,7 @@ public class CarStormRadio : MonoBehaviour
                     previousDistance, distance, t);
 
                 if (HitsObstacle(
-                    obstacle,
-                    testX,
-                    testDistance))
+                    obstacle, testX, testDistance))
                 {
                     hit = true;
                     break;
@@ -696,12 +579,10 @@ public class CarStormRadio : MonoBehaviour
 
             obstacle.damaged = true;
 
-            if (damageTimer > 0f)
-                continue;
-
-            health = Mathf.Max(0f, health - 20f);
+            health = Mathf.Max(0, health - 20);
 
             damageTimer = 0.65f;
+
             speed *= 0.65f;
 
             PlayEffect(crashSound);
@@ -719,6 +600,7 @@ public class CarStormRadio : MonoBehaviour
             nextRadio - 1, 0, 7);
 
         nextRadio++;
+
         speed = 0;
 
         state = State.Radio;
@@ -728,6 +610,9 @@ public class CarStormRadio : MonoBehaviour
 
     void ChooseRadio(int choice)
     {
+        // Remove obstacles immediately surrounding
+        // the radio encounter.
+
         obstacles.RemoveAll(o =>
             o.position >= distance - 25f &&
             o.position <= distance + 100f);
@@ -738,38 +623,14 @@ public class CarStormRadio : MonoBehaviour
         int blockedLane = blockedLanes[radioIndex];
 
         ObstacleType type =
-            radioObstacleTypes[radioIndex];
+            (ObstacleType)(radioIndex % 3);
 
-        if (type == ObstacleType.Cone)
-        {
-            AddConeGroup(
-                blockedLane,
-                distance + 65f);
-        }
-        else
-        {
-            AddObstacle(
-                blockedLane,
-                distance + 65f,
-                type);
-        }
+        // Place a stationary obstacle ahead.
 
-        if (section > 0)
-        {
-            // Keep the recommended safe lane open.
-
-            int safeLane =
-                choiceLanes[radioIndex,
-                    radioIndex == 3 ||
-                    radioIndex == 6 ? 1 : 0];
-
-            int additionalLane =
-                3 - blockedLane - safeLane;
-
-            AddRandomObstacle(
-                additionalLane,
-                distance + 85f);
-        }
+        AddObstacle(
+            blockedLane,
+            distance + 65f,
+            type);
 
         state = State.Driving;
     }
@@ -781,17 +642,17 @@ public class CarStormRadio : MonoBehaviour
         if (!showRain)
             return;
 
-        float intensity = 1f + section * 0.25f;
+        float intensity = 1 + section * 0.25f;
 
         for (int i = 0; i < rainDrops.Length; i++)
         {
-            rainDrops[i].x -= 100f * dt;
+            rainDrops[i].x -= 100 * dt;
 
             rainDrops[i].y +=
-                650f * intensity * dt;
+                650 * intensity * dt;
 
-            if (rainDrops[i].y > 600f ||
-                rainDrops[i].x < 0f)
+            if (rainDrops[i].y > 600 ||
+                rainDrops[i].x < 0)
             {
                 rainDrops[i] = new Vector2(
                     Random.Range(0f, 1060f),
@@ -803,14 +664,9 @@ public class CarStormRadio : MonoBehaviour
     void UpdateStorm(float dt)
     {
         lightningFlash = Mathf.Max(
-            0f, lightningFlash - dt * 2f);
+            0, lightningFlash - dt * 2);
 
         if (!enableThunder)
-            return;
-
-        // No thunder during the final shelter approach.
-
-        if (section == 2 && distance >= 8950f)
             return;
 
         lightningTimer -= dt;
@@ -821,12 +677,11 @@ public class CarStormRadio : MonoBehaviour
 
             PlayEffect(thunderSound);
 
-            lightningTimer =
-                Random.Range(7f, 15f);
+            lightningTimer = Random.Range(7f, 15f);
         }
     }
 
-    // AUDIO SYSTEM
+    // AUDIO MANAGEMENT
 
     void LateUpdate()
     {
@@ -836,19 +691,11 @@ public class CarStormRadio : MonoBehaviour
         rainSource.volume =
             radio ? rainVolume * 0.35f : rainVolume;
 
-        if (section == 2 && distance >= 8900f)
-        {
-            rainSource.volume *= Mathf.Lerp(
-                1f, 0.2f,
-                Mathf.InverseLerp(
-                    8900f, 9000f, distance));
-        }
-
         float ratio = Mathf.Clamp01(
             speed / Mathf.Max(0.1f, maximumSpeed));
 
         engineSource.volume =
-            engineVolume * Mathf.Lerp(0.25f, 1f, ratio);
+            engineVolume * Mathf.Lerp(0.25f, 1, ratio);
 
         engineSource.pitch =
             Mathf.Lerp(0.7f, 1.6f, ratio);
@@ -859,18 +706,12 @@ public class CarStormRadio : MonoBehaviour
         SetLoop(engineSource, driving);
 
         if (state == State.Pause)
-        {
             effectsSource.Pause();
-        }
         else if (driving || radio ||
                  state == State.GameOver)
-        {
             effectsSource.UnPause();
-        }
         else
-        {
             effectsSource.Stop();
-        }
     }
 
     void SetLoop(AudioSource source, bool active)
@@ -931,11 +772,11 @@ public class CarStormRadio : MonoBehaviour
             else if (type == "Engine")
             {
                 samples[i] =
-                    Mathf.Sin(t * 2f * Mathf.PI * 45f)
+                    Mathf.Sin(t * 2 * Mathf.PI * 45)
                     * 0.18f +
-                    Mathf.Sin(t * 2f * Mathf.PI * 90f)
+                    Mathf.Sin(t * 2 * Mathf.PI * 90)
                     * 0.08f +
-                    Mathf.Sin(t * 2f * Mathf.PI * 135f)
+                    Mathf.Sin(t * 2 * Mathf.PI * 135)
                     * 0.04f;
             }
             else if (type == "Thunder")
@@ -945,27 +786,26 @@ public class CarStormRadio : MonoBehaviour
 
                 samples[i] =
                     (filtered * 1.8f +
-                    Mathf.Sin(t * 2f * Mathf.PI * 38f)
-                    * 0.1f)
-                    * envelope * envelope;
+                    Mathf.Sin(t * 2 * Mathf.PI * 38)
+                    * 0.1f) * envelope * envelope;
             }
             else if (type == "Radio")
             {
                 samples[i] =
                     (noise * 0.22f +
-                    Mathf.Sin(t * 2f * Mathf.PI * 700f)
+                    Mathf.Sin(t * 2 * Mathf.PI * 700)
                     * 0.12f) * envelope;
             }
             else
             {
                 samples[i] =
                     (noise * 0.45f +
-                    Mathf.Sin(t * 2f * Mathf.PI * 85f)
+                    Mathf.Sin(t * 2 * Mathf.PI * 85)
                     * 0.2f) * envelope;
             }
 
             samples[i] = Mathf.Clamp(
-                samples[i], -1f, 1f);
+                samples[i], -1, 1);
         }
 
         if (type != "Engine")
@@ -1008,18 +848,10 @@ public class CarStormRadio : MonoBehaviour
             case "s": return k.sKey.isPressed;
             case "a": return k.aKey.isPressed;
             case "d": return k.dKey.isPressed;
-
-            case "up":
-                return k.upArrowKey.isPressed;
-
-            case "down":
-                return k.downArrowKey.isPressed;
-
-            case "left":
-                return k.leftArrowKey.isPressed;
-
-            case "right":
-                return k.rightArrowKey.isPressed;
+            case "up": return k.upArrowKey.isPressed;
+            case "down": return k.downArrowKey.isPressed;
+            case "left": return k.leftArrowKey.isPressed;
+            case "right": return k.rightArrowKey.isPressed;
         }
 
 #else
@@ -1030,18 +862,10 @@ public class CarStormRadio : MonoBehaviour
             case "s": return Input.GetKey(KeyCode.S);
             case "a": return Input.GetKey(KeyCode.A);
             case "d": return Input.GetKey(KeyCode.D);
-
-            case "up":
-                return Input.GetKey(KeyCode.UpArrow);
-
-            case "down":
-                return Input.GetKey(KeyCode.DownArrow);
-
-            case "left":
-                return Input.GetKey(KeyCode.LeftArrow);
-
-            case "right":
-                return Input.GetKey(KeyCode.RightArrow);
+            case "up": return Input.GetKey(KeyCode.UpArrow);
+            case "down": return Input.GetKey(KeyCode.DownArrow);
+            case "left": return Input.GetKey(KeyCode.LeftArrow);
+            case "right": return Input.GetKey(KeyCode.RightArrow);
         }
 
 #endif
@@ -1095,7 +919,7 @@ public class CarStormRadio : MonoBehaviour
         return false;
     }
 
-    // USER INTERFACE STYLES
+    // USER INTERFACE
 
     GUIStyle MakeStyle(
         int size, Color color, bool bold)
@@ -1177,6 +1001,7 @@ public class CarStormRadio : MonoBehaviour
     void DrawSprite(Sprite sprite, Rect rect)
     {
         Texture2D texture = sprite.texture;
+
         Rect r = sprite.rect;
 
         Rect uv = new Rect(
@@ -1189,7 +1014,7 @@ public class CarStormRadio : MonoBehaviour
             rect, texture, uv);
     }
 
-    // HIGHWAY GRAPHICS
+    // ROAD GRAPHICS
 
     void DrawRoad()
     {
@@ -1216,12 +1041,6 @@ public class CarStormRadio : MonoBehaviour
 
             Fill(825, y, 60, 35,
                 new Color32(22, 49, 40, 255));
-
-            Fill(190, y + 20, 8, 30,
-                new Color32(90, 100, 100, 255));
-
-            Fill(760, y + 20, 8, 30,
-                new Color32(90, 100, 100, 255));
         }
 
         // Road shoulders
@@ -1254,162 +1073,6 @@ public class CarStormRadio : MonoBehaviour
             Fill(547, y, 5, 48,
                 new Color32(160, 170, 175, 255));
         }
-
-        // Wet road reflections
-
-        Fill(280, 0, 18, 600,
-            new Color(0.4f, 0.6f, 0.7f, 0.07f));
-
-        Fill(665, 0, 12, 600,
-            new Color(0.4f, 0.6f, 0.7f, 0.07f));
-    }
-
-    // EMERGENCY SHELTER
-
-    void DrawShelter()
-    {
-        if (section != 2 || distance < 8900f)
-            return;
-
-        float y = 470f -
-            (destination - distance) * pixelsPerMeter;
-
-        // Shelter grounds
-
-        Fill(220, y - 240, 520, 320,
-            new Color32(70, 85, 77, 255));
-
-        // Driveway
-
-        Fill(380, y - 60, 200, 200,
-            new Color32(105, 115, 115, 255));
-
-        // Building shadow
-
-        Fill(290, y - 205, 410, 160,
-            new Color(0, 0, 0, 0.5f));
-
-        // Concrete building
-
-        Fill(280, y - 210, 400, 150,
-            new Color32(145, 155, 150, 255));
-
-        // Green roof
-
-        Fill(270, y - 220, 420, 90,
-            new Color32(52, 92, 75, 255));
-
-        // Roof details
-
-        for (int i = 0; i < 5; i++)
-        {
-            Fill(
-                280,
-                y - 210 + i * 15,
-                400, 2,
-                new Color32(35, 70, 55, 255));
-        }
-
-        // Shelter sign
-
-        Fill(330, y - 195, 300, 35,
-            new Color32(20, 55, 40, 255));
-
-        Text(345, y - 190, 280, 30,
-            "EMERGENCY SHELTER", textStyle);
-
-        // Left illuminated window
-
-        Fill(305, y - 120, 85, 45,
-            new Color32(245, 220, 150, 255));
-
-        Fill(345, y - 120, 4, 45,
-            new Color32(65, 75, 70, 255));
-
-        Fill(305, y - 100, 85, 4,
-            new Color32(65, 75, 70, 255));
-
-        // Right illuminated window
-
-        Fill(570, y - 120, 85, 45,
-            new Color32(245, 220, 150, 255));
-
-        Fill(610, y - 120, 4, 45,
-            new Color32(65, 75, 70, 255));
-
-        Fill(570, y - 100, 85, 4,
-            new Color32(65, 75, 70, 255));
-
-        // Entrance
-
-        Fill(420, y - 130, 120, 70,
-            new Color32(25, 45, 40, 255));
-
-        Fill(430, y - 120, 100, 60,
-            new Color32(65, 90, 80, 255));
-
-        Fill(478, y - 120, 4, 60,
-            new Color32(20, 40, 30, 255));
-
-        // Door handles
-
-        Fill(468, y - 90, 5, 12,
-            Color.white);
-
-        Fill(487, y - 90, 5, 12,
-            Color.white);
-
-        // Entrance light glow
-
-        Fill(380, y - 145, 50, 50,
-            new Color(1f, 0.85f, 0.4f, 0.15f));
-
-        Fill(530, y - 145, 50, 50,
-            new Color(1f, 0.85f, 0.4f, 0.15f));
-
-        // Entrance lights
-
-        Fill(400, y - 125, 12, 12,
-            new Color32(255, 240, 170, 255));
-
-        Fill(548, y - 125, 12, 12,
-            new Color32(255, 240, 170, 255));
-
-        // Entrance steps
-
-        Fill(410, y - 60, 140, 8,
-            new Color32(180, 185, 180, 255));
-
-        Fill(400, y - 52, 160, 8,
-            new Color32(155, 165, 160, 255));
-
-        // Safe parking area
-
-        Fill(410, y - 55, 140, 115,
-            new Color(0.2f, 0.8f, 0.4f, 0.2f));
-
-        DrawOutline(
-            410, y - 55, 140, 115,
-            Color.green);
-
-        Text(435, y + 62, 120, 25,
-            "SAFE ZONE", smallStyle);
-
-        // Parking markings
-
-        Fill(420, y - 35, 3, 75,
-            new Color32(225, 230, 220, 255));
-
-        Fill(537, y - 35, 3, 75,
-            new Color32(225, 230, 220, 255));
-
-        // Shelter entrance arrows
-
-        if (distance < destination)
-        {
-            Text(465, y + 90, 40, 40,
-                "^", headingStyle);
-        }
     }
 
     // PLAYER VEHICLE
@@ -1418,7 +1081,7 @@ public class CarStormRadio : MonoBehaviour
     {
         float x = carX;
 
-        // Headlights
+        // Headlight glow
 
         for (int i = 0; i < 8; i++)
         {
@@ -1429,7 +1092,7 @@ public class CarStormRadio : MonoBehaviour
                 420 - i * 18,
                 width, 18,
                 new Color(
-                    1f, 0.95f, 0.65f,
+                    1, 0.95f, 0.65f,
                     0.09f - i * 0.009f));
         }
 
@@ -1448,11 +1111,6 @@ public class CarStormRadio : MonoBehaviour
 
             return;
         }
-
-        // Shadow
-
-        Fill(x - 33, 426, 70, 104,
-            new Color(0, 0, 0, 0.4f));
 
         // Tires
 
@@ -1500,7 +1158,7 @@ public class CarStormRadio : MonoBehaviour
         Fill(x + 11, 512, 12, 6, Color.red);
     }
 
-    // OBSTACLE GRAPHICS
+    // STATIONARY OBSTACLE GRAPHICS
 
     void DrawObstacles()
     {
@@ -1531,7 +1189,7 @@ public class CarStormRadio : MonoBehaviour
         }
     }
 
-    // FALLEN LOGS
+    // FALLEN LOG
 
     void DrawLog(float x, float y)
     {
@@ -1544,11 +1202,7 @@ public class CarStormRadio : MonoBehaviour
         Fill(x - 43, y + 4, 86, 3,
             new Color32(78, 49, 29, 255));
 
-        Fill(x - 30, y - 1, 25, 2,
-            new Color32(80, 50, 30, 255));
-
-        Fill(x + 5, y - 2, 28, 2,
-            new Color32(80, 50, 30, 255));
+        // Cut ends
 
         Fill(x - 48, y - 10, 9, 20,
             new Color32(193, 148, 95, 255));
@@ -1557,7 +1211,7 @@ public class CarStormRadio : MonoBehaviour
             new Color32(193, 148, 95, 255));
     }
 
-    // ABANDONED VEHICLES
+    // ABANDONED VEHICLE
 
     void DrawAbandonedCar(float x, float y)
     {
@@ -1569,7 +1223,7 @@ public class CarStormRadio : MonoBehaviour
         Fill(x - 31, y + 20, 8, 20, Color.black);
         Fill(x + 23, y + 20, 8, 20, Color.black);
 
-        // Body
+        // Vehicle body
 
         Fill(x - 27, y - 48, 54, 96,
             new Color32(135, 76, 69, 255));
@@ -1592,12 +1246,7 @@ public class CarStormRadio : MonoBehaviour
         Fill(x - 19, y, 38, 17,
             new Color32(150, 86, 76, 255));
 
-        // Damaged hood
-
-        Fill(x - 15, y - 38, 20, 3,
-            new Color32(65, 45, 40, 255));
-
-        // Headlights
+        // Broken headlights
 
         Fill(x - 23, y - 46, 12, 5,
             new Color32(130, 130, 130, 255));
@@ -1605,7 +1254,7 @@ public class CarStormRadio : MonoBehaviour
         Fill(x + 11, y - 46, 12, 5,
             new Color32(130, 130, 130, 255));
 
-        // Tail lights
+        // Rear lights
 
         Fill(x - 23, y + 41, 12, 5,
             new Color32(100, 20, 20, 255));
@@ -1614,18 +1263,26 @@ public class CarStormRadio : MonoBehaviour
             new Color32(100, 20, 20, 255));
     }
 
-    // CONSTRUCTION CONES
+    // CONSTRUCTION CONE
 
     void DrawCone(float x, float y)
     {
+        // Cone base
+
         Fill(x - 13, y - 13, 26, 26,
             new Color32(45, 45, 45, 255));
+
+        // Orange cone
 
         Fill(x - 10, y - 10, 20, 20,
             new Color32(242, 113, 27, 255));
 
+        // Reflective stripe
+
         Fill(x - 7, y - 7, 14, 14,
             new Color32(240, 240, 225, 255));
+
+        // Cone center
 
         Fill(x - 4, y - 4, 8, 8,
             new Color32(242, 113, 27, 255));
@@ -1634,73 +1291,17 @@ public class CarStormRadio : MonoBehaviour
             new Color32(170, 65, 15, 255));
     }
 
-    // COLLISION DEBUGGING
-
-    void DrawOutline(
-        float x, float y,
-        float w, float h,
-        Color color)
-    {
-        Fill(x, y, w, 2, color);
-        Fill(x, y + h - 2, w, 2, color);
-        Fill(x, y, 2, h, color);
-        Fill(x + w - 2, y, 2, h, color);
-    }
-
-    void DrawHitboxes()
-    {
-        if (!showHitboxes)
-            return;
-
-        DrawOutline(
-            carX - 23f, 425f,
-            46f, 90f, Color.green);
-
-        foreach (Obstacle obstacle in obstacles)
-        {
-            float y = ObstacleScreenY(
-                obstacle, distance);
-
-            if (y < -100 || y > 700)
-                continue;
-
-            Vector2 half = ObstacleHalfSize(obstacle);
-
-            DrawOutline(
-                obstacle.x - half.x,
-                y - half.y,
-                half.x * 2f,
-                half.y * 2f,
-                obstacle.damaged
-                    ? Color.gray
-                    : Color.red);
-        }
-    }
-
     // RAIN GRAPHICS
 
     void DrawRain()
     {
-        if (!showRain || state == State.Victory)
+        if (!showRain)
             return;
-
-        float opacity = 0.25f;
-
-        // Rain becomes lighter near the shelter.
-
-        if (section == 2 && distance >= 8900f)
-        {
-            opacity = Mathf.Lerp(
-                0.25f, 0.05f,
-                Mathf.InverseLerp(
-                    8900f, 9000f, distance));
-        }
 
         foreach (Vector2 drop in rainDrops)
         {
             Fill(drop.x, drop.y, 2, 16,
-                new Color(
-                    0.7f, 0.85f, 1f, opacity));
+                new Color(0.7f, 0.85f, 1, 0.25f));
         }
     }
 
@@ -1727,14 +1328,14 @@ public class CarStormRadio : MonoBehaviour
         Fill(300, 45, 165, 8, Color.gray);
 
         Fill(300, 45,
-            165 * health / 100f, 8,
+            165 * health / 100, 8,
             health > 40 ? accent : Color.red);
 
         // Level distance
 
         float levelDistance = Mathf.Clamp(
             distance - section * sectionLength,
-            0f, sectionLength);
+            0, sectionLength);
 
         Text(510, 8, 260, 28,
             Mathf.CeilToInt(
@@ -1750,7 +1351,7 @@ public class CarStormRadio : MonoBehaviour
         if (Button(810, 16, 130, "PAUSE"))
             PauseGame();
 
-        // Speed display
+        // Speed
 
         Fill(20, 465, 210, 115, dark);
 
@@ -1758,14 +1359,14 @@ public class CarStormRadio : MonoBehaviour
             "CURRENT SPEED", smallStyle);
 
         Text(35, 500, 180, 40,
-            Mathf.RoundToInt(speed * 36f)
+            Mathf.RoundToInt(speed * 36)
             + " km/h", headingStyle);
 
         Text(35, 545, 190, 25,
             Mathf.CeilToInt(destination - distance)
             + " m TO SHELTER", smallStyle);
 
-        // Total progress
+        // Total distance
 
         Fill(735, 465, 205, 115, dark);
 
@@ -1782,12 +1383,10 @@ public class CarStormRadio : MonoBehaviour
             175 * distance / destination,
             7, accent);
 
-        // Next radio message
-
         if (nextRadio <= 8)
         {
             float remaining = Mathf.Max(
-                0f, nextRadio * radioInterval - distance);
+                0, nextRadio * radioInterval - distance);
 
             Text(750, 545, 180, 30,
                 "NEXT RADIO: " +
@@ -1817,22 +1416,6 @@ public class CarStormRadio : MonoBehaviour
             Text(310, 100, 350, 40,
                 "VEHICLE DAMAGED -20%",
                 headingStyle);
-        }
-
-        // Final shelter notification
-
-        if (section == 2 && distance >= 8850f)
-        {
-            Fill(310, 90, 340, 55,
-                new Color(0.05f, 0.25f, 0.15f, 0.95f));
-
-            Text(330, 95, 310, 25,
-                "EMERGENCY SHELTER AHEAD",
-                textStyle);
-
-            Text(355, 120, 260, 22,
-                "CONTINUE TOWARD THE ENTRANCE",
-                smallStyle);
         }
     }
 
@@ -1874,7 +1457,7 @@ public class CarStormRadio : MonoBehaviour
             state = State.Settings;
     }
 
-    // INSTRUCTIONS SCREEN
+    // INSTRUCTIONS
 
     void DrawInstructions()
     {
@@ -1894,66 +1477,61 @@ public class CarStormRadio : MonoBehaviour
             "Survive three 3,000-meter levels.\n" +
             "Avoid logs, abandoned cars and cones.\n" +
             "Radio messages arrive every 1,000 meters.\n" +
-            "Reach the emergency shelter to win.",
+            "Each collision removes 20% vehicle health.",
             smallStyle);
 
         if (Button(100, 490, 400, "BACK"))
             state = State.Menu;
     }
 
-    // SETTINGS SCREEN
+    // SETTINGS
 
     void DrawSettings()
     {
         Text(100, 85, 400, 50,
             "SETTINGS", headingStyle);
 
-        Text(100, 145, 400, 30,
+        Text(100, 150, 400, 30,
             "Rain volume: " +
             Mathf.RoundToInt(rainVolume * 100) + "%",
             textStyle);
 
         rainVolume = GUI.HorizontalSlider(
-            new Rect(100, 180, 400, 25),
+            new Rect(100, 190, 400, 25),
             rainVolume, 0, 1);
 
-        Text(100, 210, 400, 30,
+        Text(100, 225, 400, 30,
             "Engine volume: " +
             Mathf.RoundToInt(engineVolume * 100) + "%",
             textStyle);
 
         engineVolume = GUI.HorizontalSlider(
-            new Rect(100, 245, 400, 25),
+            new Rect(100, 265, 400, 25),
             engineVolume, 0, 1);
 
-        Text(100, 275, 400, 30,
+        Text(100, 300, 400, 30,
             "Sound effects: " +
             Mathf.RoundToInt(effectsVolume * 100) + "%",
             textStyle);
 
         effectsVolume = GUI.HorizontalSlider(
-            new Rect(100, 310, 400, 25),
+            new Rect(100, 340, 400, 25),
             effectsVolume, 0, 1);
 
         showRain = GUI.Toggle(
-            new Rect(100, 350, 400, 25),
+            new Rect(100, 390, 400, 25),
             showRain, " Enable rain graphics");
 
         enableThunder = GUI.Toggle(
-            new Rect(100, 385, 400, 25),
+            new Rect(100, 430, 400, 25),
             enableThunder,
             " Enable thunder and lightning");
-
-        showHitboxes = GUI.Toggle(
-            new Rect(100, 420, 400, 25),
-            showHitboxes,
-            " Show collision boundaries");
 
         if (Button(100, 490, 400, "BACK"))
             state = State.Menu;
     }
 
-    // RADIO TRANSMISSION SCREEN
+    // RADIO SCREEN
 
     void DrawRadio()
     {
@@ -1975,14 +1553,12 @@ public class CarStormRadio : MonoBehaviour
             "Choose your response:",
             textStyle);
 
-        if (Button(
-            100, 390, 400,
+        if (Button(100, 390, 400,
             "1 - " + radioChoices[radioIndex, 0]))
         {
             ChooseRadio(0);
         }
-        else if (Button(
-            100, 450, 400,
+        else if (Button(100, 450, 400,
             "2 - " + radioChoices[radioIndex, 1]))
         {
             ChooseRadio(1);
@@ -2011,8 +1587,7 @@ public class CarStormRadio : MonoBehaviour
     void DrawCheckpoint()
     {
         Text(100, 95, 400, 70,
-            "CHECKPOINT REACHED",
-            headingStyle);
+            "CHECKPOINT REACHED", headingStyle);
 
         Text(100, 180, 400, 145,
             "You completed Level " + (section + 1) +
@@ -2033,8 +1608,7 @@ public class CarStormRadio : MonoBehaviour
     void DrawGameOver()
     {
         Text(100, 95, 400, 70,
-            "VEHICLE DISABLED",
-            headingStyle);
+            "VEHICLE DISABLED", headingStyle);
 
         Text(100, 180, 400, 150,
             "Your vehicle suffered too much damage.\n\n" +
@@ -2054,40 +1628,24 @@ public class CarStormRadio : MonoBehaviour
 
     void DrawVictory()
     {
-        // Keep the shelter visible on the right.
-
-        Fill(15, 65, 360, 470,
-            new Color32(12, 32, 26, 245));
-
-        Fill(15, 65, 5, 470, accent);
-
-        Text(40, 90, 310, 30,
+        Text(100, 85, 400, 30,
             "MISSION COMPLETE", smallStyle);
 
-        Text(40, 130, 310, 100,
-            "SHELTER\nREACHED", headingStyle);
+        Text(100, 125, 410, 145,
+            "SHELTER\nREACHED", titleStyle);
 
-        Text(40, 235, 310, 85,
-            "You survived the storm and reached " +
-            "the emergency shelter safely.",
-            textStyle);
+        Text(100, 290, 400, 70,
+            "You survived the storm and completed " +
+            "all three highway levels.", textStyle);
 
-        Text(40, 320, 310, 30,
-            "DISTANCE: 9,000 METERS",
+        Text(100, 365, 400, 30,
+            "TOTAL DISTANCE: 9,000 METERS",
             smallStyle);
 
-        Text(40, 350, 310, 30,
-            "FINAL VEHICLE HEALTH: " +
-            (int)health + "%", smallStyle);
-
-        Text(40, 380, 310, 30,
-            "ALL THREE LEVELS COMPLETED",
-            smallStyle);
-
-        if (Button(40, 425, 310, "PLAY AGAIN"))
+        if (Button(100, 415, 400, "PLAY AGAIN"))
             StartSection(0);
 
-        if (Button(40, 475, 310, "MAIN MENU"))
+        if (Button(100, 475, 400, "MAIN MENU"))
             OpenMenu();
     }
 
@@ -2103,11 +1661,8 @@ public class CarStormRadio : MonoBehaviour
             Screen.width / 960f,
             Screen.height / 600f);
 
-        Fill(
-            0, 0,
-            Screen.width,
-            Screen.height,
-            dark);
+        Fill(0, 0,
+            Screen.width, Screen.height, dark);
 
         GUI.matrix = Matrix4x4.TRS(
             new Vector3(
@@ -2119,7 +1674,6 @@ public class CarStormRadio : MonoBehaviour
 
         DrawRoad();
         DrawObstacles();
-        DrawShelter();
         DrawCar();
         DrawRain();
 
@@ -2129,15 +1683,9 @@ public class CarStormRadio : MonoBehaviour
                 new Color(1, 1, 1, lightningFlash));
         }
 
-        DrawHitboxes();
-
         if (state == State.Driving)
         {
             DrawHUD();
-        }
-        else if (state == State.Victory)
-        {
-            DrawVictory();
         }
         else
         {
@@ -2171,6 +1719,10 @@ public class CarStormRadio : MonoBehaviour
 
                 case State.GameOver:
                     DrawGameOver();
+                    break;
+
+                case State.Victory:
+                    DrawVictory();
                     break;
             }
         }
