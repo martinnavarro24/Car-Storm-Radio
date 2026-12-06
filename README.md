@@ -31,4 +31,4 @@ Martin Navarro Negrete
 The game uses Unity's built-in tools and programmatically generated graphics and sound effects. ChatGPT assisted with programming and debugging.
 
 ## How to Play
-Download the repository, open the project through Unity Hub, open the game scene, and press 
+Download the repository, open the project through Unity Hub, open the game scene, and press play.
