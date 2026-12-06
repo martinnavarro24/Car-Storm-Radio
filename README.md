@@ -6,12 +6,12 @@ The goal is to complete three levels and travel 9,000 meters to reach an emergen
 
 ## Group Members and Contributions
 Martin Navarro
-Responsible for game development, vehicle controls, collision detection, level progression, radio transmissions, user interface, weather effects, sound effects, and gameplay testing.
+- Responsible for game development, vehicle controls, collision detection, level progression, radio transmissions, user interface, weather effects, sound effects, and gameplay testing.
 
 ## Game Engine
-• Unity 6.4 (6000.4.4t1)
-• Programming Language: C#
-• Development Platform: macOS
+- Unity 6.4 (6000.4.4t1)
+- Programming Language: C#
+- Development Platform: macOS
 
 ## Controls
 • W: Accelerate
